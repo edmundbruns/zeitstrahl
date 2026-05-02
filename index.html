@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Schach-Zeitstrahl: Drag & Drop</title>
+  <style>
+    :root {
+      --bg: #f6f3ee;
+      --card: #fffaf2;
+      --ink: #211a14;
+      --muted: #6f6258;
+      --line: #d8c7b4;
+      --accent: #7a4e2b;
+      --accent-2: #b9814f;
+      --good: #2f7d4f;
+      --bad: #b94747;
+      --shadow: 0 16px 40px rgba(62, 38, 18, .12);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      touch-action: manipulation;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(185,129,79,.18), transparent 32%),
+        linear-gradient(135deg, #f7f2ea, var(--bg));
+      color: var(--ink);
+      min-height: 100vh;
+      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      overscroll-behavior: none;
+    }
+
+    .app {
+      max-width: 1050px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 9vw, 3.7rem);
+      line-height: .95;
+      letter-spacing: -0.05em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: clamp(.98rem, 3.8vw, 1.08rem);
+      max-width: 760px;
+    }
+
+    .panel {
+      background: rgba(255, 250, 242, .9);
+      border: 1px solid rgba(216, 199, 180, .9);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: clamp(12px, 3.2vw, 18px);
+      backdrop-filter: blur(8px);
+    }
+
+    .toolbar {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .taskbar {
+      display: grid;
+      gap: 8px;
+    }
+
+    label {
+      color: var(--muted);
+      font-weight: 800;
+      font-size: .92rem;
+    }
+
+    select {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #fffaf2;
+      color: var(--ink);
+      border-radius: 14px;
+      padding: 13px 14px;
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 999px;
+      min-height: 46px;
+      padding: 12px 14px;
+      font-size: .98rem;
+      font-weight: 850;
+      cursor: pointer;
+      color: #fff;
+      background: var(--accent);
+      box-shadow: 0 8px 18px rgba(122, 78, 43, .2);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button.secondary {
+      color: var(--accent);
+      background: #efe0cf;
+      box-shadow: none;
+    }
+
+    button.full { grid-column: 1 / -1; }
+    button:active { transform: scale(.985); }
+
+    .score {
+      color: var(--muted);
+      font-weight: 800;
+      text-align: center;
+      background: rgba(255,255,255,.45);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 12px;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 10px;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .item {
+      position: relative;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 12px;
+      align-items: center;
+      padding: 13px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      border-radius: 16px;
+      user-select: none;
+      transition: transform .15s ease, border-color .15s ease, background .15s ease, opacity .15s ease;
+      touch-action: none;
+    }
+
+    .item.dragging {
+      opacity: .78;
+      transform: scale(1.02);
+      box-shadow: 0 16px 32px rgba(62, 38, 18, .18);
+      z-index: 20;
+    }
+
+    .item.over { border-color: var(--accent-2); background: #fff2df; }
+
+    .handle {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: #efe0cf;
+      color: var(--accent);
+      font-size: 1.25rem;
+      font-weight: 900;
+      cursor: grab;
+    }
+
+    .title {
+      font-weight: 900;
+      font-size: clamp(.99rem, 3.7vw, 1.05rem);
+      line-height: 1.22;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: clamp(.86rem, 3.4vw, .93rem);
+      margin-top: 4px;
+      line-height: 1.25;
+    }
+
+    .year {
+      grid-column: 1 / -1;
+      width: fit-content;
+      min-width: 82px;
+      border-radius: 999px;
+      padding: 8px 10px;
+      font-weight: 950;
+      background: #efe0cf;
+      color: transparent;
+    }
+
+    .checked .year { color: var(--ink); }
+    .correct { border-color: rgba(47, 125, 79, .65); background: #effaf3; }
+    .wrong { border-color: rgba(185, 71, 71, .65); background: #fff0f0; }
+
+    .feedback {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 16px;
+      background: #efe0cf;
+      color: var(--ink);
+      display: none;
+      font-weight: 750;
+      line-height: 1.35;
+    }
+
+    .feedback.show { display: block; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .pill {
+      background: rgba(255,255,255,.55);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 7px 10px;
+    }
+
+    @media (min-width: 760px) {
+      body { padding: 28px; }
+      .toolbar {
+        grid-template-columns: 1fr auto;
+        align-items: end;
+      }
+      .actions {
+        grid-template-columns: repeat(3, auto);
+        align-items: center;
+      }
+      button.full { grid-column: auto; }
+      .score { text-align: right; }
+      .item {
+        grid-template-columns: auto 1fr auto;
+        cursor: grab;
+      }
+      .item:active { cursor: grabbing; }
+      .year {
+        grid-column: auto;
+        text-align: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>Schach-Zeitstrahl</h1>
+      <p class="subtitle">Wähle eine Aufgabe. Ziehe die Karten in die richtige Reihenfolge. Von früher nach später.</p>
+    </header>
+
+    <section class="panel" aria-label="Drag-and-Drop-Zeitstrahl">
+      <div class="toolbar">
+        <div class="taskbar">
+          <label for="taskSelect">Aufgabe auswählen</label>
+          <select id="taskSelect"></select>
+        </div>
+
+        <div>
+          <div class="actions">
+            <button id="checkBtn" class="full">Prüfen</button>
+            <button id="resetBtn" class="secondary">Neu mischen</button>
+            <button id="solveBtn" class="secondary">Lösung</button>
+          </div>
+          <div id="score" class="score" style="margin-top:10px;">Noch nicht geprüft</div>
+        </div>
+      </div>
+
+      <ol id="timeline" class="timeline"></ol>
+      <div id="feedback" class="feedback"></div>
+
+      <div class="legend">
+        <span class="pill">Handy: Karte antippen, halten, ziehen.</span>
+        <span class="pill">Jahreszahlen erscheinen nach dem Prüfen.</span>
+        <span class="pill">Grün = richtige Position.</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const tasks = {
+      weltmeister: {
+        label: "Aufgabe 1: Weltmeister in Reihenfolge",
+        intro: "Ordne die Weltmeister nach dem Jahr, in dem sie Weltmeister wurden.",
+        events: [
+          { year: 1886, title: "Wilhelm Steinitz", hint: "Erster offizieller Schachweltmeister." },
+          { year: 1894, title: "Emanuel Lasker", hint: "Lange Regentschaft, über 20 Jahre." },
+          { year: 1921, title: "José Raúl Capablanca", hint: "Kubaner, berühmt für klare Technik." },
+          { year: 1927, title: "Alexander Aljechin", hint: "Besiegt Capablanca im WM-Match." },
+          { year: 1948, title: "Michail Botwinnik", hint: "Start der sowjetischen WM-Dominanz." },
+          { year: 1972, title: "Bobby Fischer", hint: "Sieg gegen Boris Spasski in Reykjavík." },
+          { year: 1985, title: "Garri Kasparow", hint: "Jüngster Weltmeister seiner Zeit." },
+          { year: 2013, title: "Magnus Carlsen", hint: "Besiegt Viswanathan Anand." },
+          { year: 2023, title: "Ding Liren", hint: "Sieg im Tiebreak gegen Ian Nepomniachtchi." }
+        ]
+      },
+      partien: {
+        label: "Aufgabe 2: Berühmte Partien",
+        intro: "Ordne berühmte Partien und Matches chronologisch.",
+        events: [
+          { year: 1851, title: "Anderssen gegen Kieseritzky", hint: "Die „Unsterbliche Partie“." },
+          { year: 1858, title: "Morphy gegen Herzog Karl und Graf Isouard", hint: "Die berühmte Opernpartie." },
+          { year: 1910, title: "Lasker gegen Bauer", hint: "Klassisches Läuferopfer-Motiv." },
+          { year: 1956, title: "Byrne gegen Fischer", hint: "Fischers „Game of the Century“." },
+          { year: 1972, title: "Fischer gegen Spasski", hint: "Das Match des Jahrhunderts." },
+          { year: 1985, title: "Kasparow gegen Karpow, Partie 16", hint: "Kasparows legendärer Springer auf d3." },
+          { year: 1997, title: "Kasparow gegen Deep Blue", hint: "Computer schlägt Weltmeister im Match." },
+          { year: 2016, title: "Carlsen gegen Karjakin", hint: "WM-Entscheidung im Schnellschach-Tiebreak." }
+        ]
+      },
+      modern: {
+        label: "Aufgabe 3: Moderne Schachmomente",
+        intro: "Ordne neuere Ereignisse der Schachgeschichte.",
+        events: [
+          { year: 1997, title: "Deep Blue besiegt Kasparow", hint: "Symbolischer Durchbruch für Computerschach." },
+          { year: 2000, title: "Kramnik besiegt Kasparow", hint: "Kasparow verliert den klassischen WM-Titel." },
+          { year: 2007, title: "Anand wird Weltmeister", hint: "Turnier-WM in Mexiko-Stadt." },
+          { year: 2013, title: "Carlsen wird Weltmeister", hint: "Generationswechsel gegen Anand." },
+          { year: 2018, title: "Carlsen gegen Caruana", hint: "Alle klassischen Partien enden remis." },
+          { year: 2020, title: "Online-Schach boomt", hint: "Streaming und Plattformen werden riesig." },
+          { year: 2021, title: "Carlsen gegen Nepomniachtchi", hint: "WM-Match in Dubai." },
+          { year: 2023, title: "Ding Liren wird Weltmeister", hint: "Neuer Weltmeister nach Carlsens Verzicht." }
+        ]
+      },
+      gemischt: {
+        label: "Aufgabe 4: Gemischter Zeitstrahl",
+        intro: "Ordne Weltmeister, Partien und Computerschach-Ereignisse gemeinsam.",
+        events: [
+          { year: 1851, title: "Die „Unsterbliche Partie“", hint: "Anderssen gegen Kieseritzky." },
+          { year: 1886, title: "Erster offizieller Weltmeister", hint: "Wilhelm Steinitz." },
+          { year: 1921, title: "Capablanca wird Weltmeister", hint: "Sieg gegen Emanuel Lasker." },
+          { year: 1956, title: "Fischers „Game of the Century“", hint: "Donald Byrne gegen Bobby Fischer." },
+          { year: 1972, title: "Fischer gegen Spasski", hint: "Reykjavík." },
+          { year: 1985, title: "Kasparow wird Weltmeister", hint: "Sieg gegen Karpow." },
+          { year: 1997, title: "Deep Blue gegen Kasparow", hint: "Computer gewinnt das Match." },
+          { year: 2013, title: "Carlsen wird Weltmeister", hint: "Sieg gegen Anand." },
+          { year: 2023, title: "Ding Liren wird Weltmeister", hint: "Sieg gegen Nepomniachtchi." }
+        ]
+      }
+    };
+
+    const timeline = document.getElementById("timeline");
+    const score = document.getElementById("score");
+    const feedback = document.getElementById("feedback");
+    const checkBtn = document.getElementById("checkBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const solveBtn = document.getElementById("solveBtn");
+    const taskSelect = document.getElementById("taskSelect");
+
+    let currentTaskKey = "weltmeister";
+    let draggedItem = null;
+    let touchItem = null;
+    let ghost = null;
+
+    Object.entries(tasks).forEach(([key, task]) => {
+      const option = document.createElement("option");
+      option.value = key;
+      option.textContent = task.label;
+      taskSelect.appendChild(option);
+    });
+
+    function shuffle(array) {
+      return [...array].sort(() => Math.random() - 0.5);
+    }
+
+    function currentEvents() {
+      return tasks[currentTaskKey].events;
+    }
+
+    function render(list) {
+      timeline.innerHTML = "";
+      feedback.className = "feedback";
+      feedback.textContent = "";
+      score.textContent = "Noch nicht geprüft";
+
+      list.forEach((event) => {
+        const li = document.createElement("li");
+        li.className = "item";
+        li.draggable = true;
+        li.dataset.year = event.year;
+        li.innerHTML = `
+          <div class="handle" aria-hidden="true">↕</div>
+          <div>
+            <div class="title">${event.title}</div>
+            <div class="hint">${event.hint}</div>
+          </div>
+          <div class="year">${event.year}</div>
+        `;
+
+        li.addEventListener("dragstart", () => {
+          draggedItem = li;
+          li.classList.add("dragging");
+        });
+
+        li.addEventListener("dragend", () => {
+          draggedItem = null;
+          li.classList.remove("dragging");
+          clearOverStates();
+        });
+
+        li.addEventListener("dragover", (event) => {
+          event.preventDefault();
+          li.classList.add("over");
+        });
+
+        li.addEventListener("dragleave", () => li.classList.remove("over"));
+
+        li.addEventListener("drop", (event) => {
+          event.preventDefault();
+          if (!draggedItem || draggedItem === li) return;
+          moveBeforeOrAfter(draggedItem, li);
+        });
+
+        li.addEventListener("pointerdown", startTouchDrag);
+        timeline.appendChild(li);
+      });
+    }
+
+    function moveBeforeOrAfter(item, target) {
+      const items = [...timeline.children];
+      const itemIndex = items.indexOf(item);
+      const targetIndex = items.indexOf(target);
+      if (itemIndex < targetIndex) {
+        timeline.insertBefore(item, target.nextSibling);
+      } else {
+        timeline.insertBefore(item, target);
+      }
+    }
+
+    function startTouchDrag(event) {
+      if (event.pointerType === "mouse") return;
+      touchItem = event.currentTarget;
+      touchItem.setPointerCapture(event.pointerId);
+      touchItem.classList.add("dragging");
+
+      ghost = touchItem.cloneNode(true);
+      ghost.style.position = "fixed";
+      ghost.style.left = "10px";
+      ghost.style.right = "10px";
+      ghost.style.top = `${event.clientY - 35}px`;
+      ghost.style.pointerEvents = "none";
+      ghost.style.opacity = ".92";
+      ghost.style.zIndex = "999";
+      ghost.style.boxShadow = "0 18px 34px rgba(62, 38, 18, .22)";
+      document.body.appendChild(ghost);
+
+      window.addEventListener("pointermove", moveTouchDrag, { passive: false });
+      window.addEventListener("pointerup", endTouchDrag, { once: true });
+    }
+
+    function moveTouchDrag(event) {
+      if (!touchItem) return;
+      event.preventDefault();
+      ghost.style.top = `${event.clientY - 35}px`;
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".item");
+      clearOverStates();
+      if (target && target !== touchItem && timeline.contains(target)) {
+        target.classList.add("over");
+        moveBeforeOrAfter(touchItem, target);
+      }
+    }
+
+    function endTouchDrag() {
+      if (touchItem) touchItem.classList.remove("dragging");
+      if (ghost) ghost.remove();
+      ghost = null;
+      touchItem = null;
+      clearOverStates();
+      window.removeEventListener("pointermove", moveTouchDrag);
+    }
+
+    function clearOverStates() {
+      [...timeline.children].forEach(item => item.classList.remove("over"));
+    }
+
+    function getCurrentYears() {
+      return [...timeline.children].map(item => Number(item.dataset.year));
+    }
+
+    function check() {
+      const events = currentEvents();
+      const correctOrder = [...events].sort((a, b) => a.year - b.year).map(event => event.year);
+      let correct = 0;
+
+      [...timeline.children].forEach((item, index) => {
+        item.classList.add("checked");
+        item.classList.remove("correct", "wrong");
+
+        if (Number(item.dataset.year) === correctOrder[index]) {
+          item.classList.add("correct");
+          correct++;
+        } else {
+          item.classList.add("wrong");
+        }
+      });
+
+      score.textContent = `${correct} von ${events.length} richtig`;
+
+      if (correct === events.length) {
+        feedback.textContent = "Stark. Der Zeitstrahl ist komplett richtig.";
+      } else {
+        feedback.textContent = "Noch nicht ganz. Grün bedeutet: richtige Position. Rot bedeutet: dieses Ereignis gehört an eine andere Stelle.";
+      }
+      feedback.classList.add("show");
+    }
+
+    function solve() {
+      render([...currentEvents()].sort((a, b) => a.year - b.year));
+      [...timeline.children].forEach(item => {
+        item.classList.add("checked", "correct");
+      });
+      score.textContent = `${currentEvents().length} von ${currentEvents().length} richtig`;
+      feedback.textContent = "Das ist die korrekte Reihenfolge.";
+      feedback.classList.add("show");
+    }
+
+    function loadTask(key) {
+      currentTaskKey = key;
+      render(shuffle(currentEvents()));
+      feedback.textContent = tasks[key].intro;
+      feedback.classList.add("show");
+    }
+
+    checkBtn.addEventListener("click", check);
+    resetBtn.addEventListener("click", () => render(shuffle(currentEvents())));
+    solveBtn.addEventListener("click", solve);
+    taskSelect.addEventListener("change", event => loadTask(event.target.value));
+
+    loadTask(currentTaskKey);
+  </script>
+</body>
+</html>
